@@ -76,6 +76,42 @@ private struct AppearWriter: View {
     }
 }
 
+private struct UnmountingChildField: View {
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+    let onCommit: @Sendable () -> Void
+
+    var body: some View {
+        TextField("prompt", text: $text)
+            .focused($isFocused)
+            .onSubmit {
+                isFocused = false
+                onCommit()
+            }
+    }
+}
+
+private struct UnmountingHostState: Sendable {
+    var showPrompt = true
+    var status = "waiting"
+}
+
+private struct UnmountingFieldHost: View {
+    @Bindable var store: ObservableStore<UnmountingHostState>
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if store.showPrompt {
+                UnmountingChildField {
+                    store.showPrompt = false
+                    store.status = "sending"
+                }
+            }
+            Text(store.status)
+        }
+    }
+}
+
 @Suite("Lifecycle")
 struct LifecycleTests {
     @Test("Appear and disappear actions run once per mount")
@@ -147,5 +183,23 @@ struct LifecycleTests {
         await renderer.click(x: 0, y: 0)
         await renderer.shutdown()
         #expect(recorder.events == ["appear", "disappear"])
+    }
+
+    @Test("Unmounting a dirty child resets the wake latch for subsequent store mutations")
+    func unmountResetsWakeLatch() async {
+        let store = ObservableStore(UnmountingHostState())
+        let renderer = await TestRenderer.start(UnmountingFieldHost(store: store), size: cells(20, 4))
+        await renderer.click(x: 0, y: 0)
+        await renderer.type("ab")
+        await renderer.press(.return)
+        #expect(await renderer.line(0) == "sending")
+        store.status = "done"
+        var rendered = await renderer.line(0)
+        for _ in 0..<200 where rendered != "done" {
+            try? await Task.sleep(for: .milliseconds(5))
+            rendered = await renderer.line(0)
+        }
+        await renderer.shutdown()
+        #expect(rendered == "done")
     }
 }

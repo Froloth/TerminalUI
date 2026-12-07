@@ -162,6 +162,9 @@ final class GraphStore: Sendable {
                 core.pending.nodes.remove(node)
                 core.pending.layout.remove(node)
             }
+            if core.pending.isEmpty {
+                core.isSignalled = false
+            }
         }
     }
 }
