@@ -1,3 +1,5 @@
+public import TerminalUI
+
 /// Terminal modes a `LiveTerminalDriver` turns on when it enters and off when it restores.
 public struct TerminalDriverOptions: Sendable, Hashable {
     /// Everything a full-screen app wants: alternate screen, hidden cursor, mouse, paste, and focus.
@@ -30,6 +32,8 @@ public struct TerminalDriverOptions: Sendable, Hashable {
     public var escapeTimeoutMs: Int32 = 30
     /// The largest bracketed paste payload kept, in bytes.
     public var maxPasteBytes = TerminalInputParser.defaultMaxPasteBytes
+    /// The image protocol views are told to use. `nil` detects it from the environment variables.
+    public var graphicsProtocol: TerminalGraphicsProtocol?
 
     public init() {}
 

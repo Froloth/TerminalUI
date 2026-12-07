@@ -36,6 +36,7 @@ struct BuiltinEnvironment: Sendable {
     var defaultScrollAnchor: UnitPoint?
     var clock: any Clock<Duration> = ContinuousClock()
     var exitTerminal = ExitTerminalAction()
+    var terminalGraphics = TerminalGraphicsProtocol.kitty
 }
 
 /// The values a view inherits from its ancestors.
@@ -118,6 +119,12 @@ extension EnvironmentValues {
     public var exitTerminal: ExitTerminalAction {
         get { builtins.exitTerminal }
         set { builtins.exitTerminal = newValue }
+    }
+
+    /// The image protocol the host terminal supports. `TerminalHost` sets it; the default is `.kitty`.
+    public var terminalGraphics: TerminalGraphicsProtocol {
+        get { builtins.terminalGraphics }
+        set { builtins.terminalGraphics = newValue }
     }
 }
 

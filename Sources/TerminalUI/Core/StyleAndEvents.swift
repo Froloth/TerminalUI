@@ -42,6 +42,12 @@ public struct FontModifiers: OptionSet, Sendable, Hashable, Codable {
     }
 }
 
+/// How a terminal shows images: the Kitty graphics protocol, or colored upper-half-block cells.
+public enum TerminalGraphicsProtocol: String, Sendable, Hashable, Codable, CaseIterable {
+    case kitty
+    case halfBlock
+}
+
 public enum TextAlignment: String, Sendable, Hashable, Codable {
     case leading
     case center

@@ -31,7 +31,25 @@ public enum TerminalHost {
         let events = driver.events()
         let size = (try? driver.size()).flatMap { $0.area > 0 ? $0 : nil } ?? fallbackSize
         let session = sessionFactory(size, driver)
-        defer { await session.shutdown() }
+        // `defer` cannot await before Swift 6.3, so every exit path shuts the session down explicitly. The
+        // shutdown finishes before the `defer` above restores the driver.
+        do {
+            try await pump(events, into: session, stopOnCtrlC: stopOnCtrlC)
+        } catch {
+            await session.shutdown()
+            throw error
+        }
+        await session.shutdown()
+    }
+
+    /// Starts `session` and forwards input until end of input or Ctrl-C (with `stopOnCtrlC`).
+    ///
+    /// - Throws: `CancellationError` when the task is cancelled.
+    private static func pump(
+        _ events: AsyncStream<[TerminalEvent]>,
+        into session: any TerminalRuntimeSession,
+        stopOnCtrlC: Bool
+    ) async throws {
         await session.start()
         for await batch in events {
             let forwarded = stopOnCtrlC ? Array(batch.prefix { $0 != .key(controlC) }) : batch
@@ -58,9 +76,12 @@ public enum TerminalHost {
         clock: any Clock<Duration> = ContinuousClock(),
         stopOnCtrlC: Bool = true
     ) async throws {
-        let hosted = rootView.environment(\.exitTerminal, ExitTerminalAction {
-            driver.stopInput()
-        })
+        let graphics = driver.options.graphicsProtocol ?? TerminalCapabilities.detectGraphics()
+        let hosted = rootView
+            .environment(\.exitTerminal, ExitTerminalAction {
+                driver.stopInput()
+            })
+            .environment(\.terminalGraphics, graphics)
         try await run(
             sessionFactory: { size, sink in
                 TerminalSession.make(rootView: hosted, initialSize: size, output: sink, clock: clock)
