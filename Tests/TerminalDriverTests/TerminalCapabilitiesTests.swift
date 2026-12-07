@@ -155,7 +155,7 @@ struct TerminalHostOrderingTests {
         let host = Task {
             try await TerminalHost.run(rootView: GraphicsProbeView(recorder: recorder), driver: driver)
         }
-        _ = try pty.readPrimary(until: bytes("graphics"))
+        _ = try await pty.readPrimary(until: bytes("graphics"))
         #expect(recorder.value == expected)
         driver.stopInput()
         try await host.value

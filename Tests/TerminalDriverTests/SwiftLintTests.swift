@@ -62,13 +62,17 @@ import Testing
         }
     }
 
-    @Test func repositoryPassesStrictSwiftLint() throws {
+    @Test func repositoryPassesStrictSwiftLint() async throws {
         #if os(macOS)
         let swiftlint = try #require(Self.locateSwiftLint(), "swiftlint must be installed to run the lint gate")
         #else
         guard let swiftlint = Self.locateSwiftLint() else { return }
         #endif
-        let (status, output) = try Self.runLint(swiftlint)
+        let (status, output) = try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: Result { try Self.runLint(swiftlint) })
+            }
+        }
         #expect(status == 0, "swiftlint exited \(status): \(output)")
         #expect(output.isEmpty, "swiftlint reported: \(output)")
     }

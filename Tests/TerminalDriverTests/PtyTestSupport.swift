@@ -71,11 +71,19 @@ final class TestPipe: Sendable {
 
 extension PtyPair {
     /// Reads what the terminal side wrote until `needle` appears or `timeout` passes.
-    func readPrimary(until needle: [UInt8], timeout: Duration = .seconds(5)) throws -> [UInt8] {
+    func readPrimary(until needle: [UInt8], timeout: Duration = .seconds(5)) async throws -> [UInt8] {
         var received: [UInt8] = []
         let deadline = ContinuousClock.now + timeout
         while !received.contains(needle), ContinuousClock.now < deadline {
-            received += try readPrimary(timeoutMs: 20)
+            let chunk = try readPrimaryNonBlocking()
+            if chunk.isEmpty {
+                try? await Task.sleep(for: .milliseconds(2))
+            } else {
+                received += chunk
+            }
+        }
+        if !received.contains(needle) {
+            received += try readPrimaryNonBlocking()
         }
         return received
     }

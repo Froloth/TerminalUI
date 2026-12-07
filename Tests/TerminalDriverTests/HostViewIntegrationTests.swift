@@ -101,7 +101,7 @@ struct HostViewIntegrationTests {
         }
 
         var screen = PlainScreenReplay(cols: 80, rows: 24)
-        let entered = try pty.readPrimary(until: bytes("ready"))
+        let entered = try await pty.readPrimary(until: bytes("ready"))
         screen.feed(entered)
         #expect(screen.line(0) == "status: ready")
 
@@ -109,7 +109,7 @@ struct HostViewIntegrationTests {
         try pty.writePrimary(bytes("\u{1B}[<0;4;2M\u{1B}[<0;4;2m"))
         let clicked = await eventually { mousePoints.points == [TerminalPoint(x: 3, y: 0)] }
         #expect(clicked)
-        let afterClick = try pty.readPrimary(until: bytes("clicked"))
+        let afterClick = try await pty.readPrimary(until: bytes("clicked"))
         screen.feed(afterClick)
         #expect(screen.line(0) == "status: clicked")
 
@@ -118,8 +118,10 @@ struct HostViewIntegrationTests {
         let deadline = ContinuousClock.now + .seconds(5)
         var rawMasked: [UInt8] = []
         while screen.line(1) != "••••••", ContinuousClock.now < deadline {
-            let chunk = try pty.readPrimary(timeoutMs: 20)
-            if !chunk.isEmpty {
+            let chunk = try pty.readPrimaryNonBlocking()
+            if chunk.isEmpty {
+                try? await Task.sleep(for: .milliseconds(2))
+            } else {
                 rawMasked += chunk
                 screen.feed(chunk)
             }
@@ -132,7 +134,7 @@ struct HostViewIntegrationTests {
         try pty.writePrimary(bytes("\t "))
         try await task.value
         let exitSeq = TerminalDriverOptions.default.exitSequence
-        let tail = try pty.readPrimary(until: exitSeq)
+        let tail = try await pty.readPrimary(until: exitSeq)
         #expect(tail.suffix(exitSeq.count).elementsEqual(exitSeq))
         #expect(!driver.isRawMode)
         #expect(try TerminalModeSnapshot(pty.ttyFD) == before)

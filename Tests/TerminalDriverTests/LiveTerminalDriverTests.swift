@@ -44,16 +44,16 @@ struct LiveTerminalDriverTests {
         try driver.enter()
         #expect(driver.isRawMode)
         let options = TerminalDriverOptions.default
-        #expect(try pty.readPrimary(until: options.enterSequence) == options.enterSequence)
+        #expect(try await pty.readPrimary(until: options.enterSequence) == options.enterSequence)
 
         let frame = bytes("\u{1B}[?2026h\u{1B}[1;1Hframe\u{1B}[?2026l")
         try await driver.writeFrame(frame)
-        #expect(try pty.readPrimary(until: frame) == frame)
+        #expect(try await pty.readPrimary(until: frame) == frame)
 
         #expect(driver.restore())
         #expect(!driver.isRawMode)
         #expect(try TerminalModeSnapshot(pty.ttyFD) == before)
-        #expect(try pty.readPrimary(until: options.exitSequence) == options.exitSequence)
+        #expect(try await pty.readPrimary(until: options.exitSequence) == options.exitSequence)
         #expect(options.exitSequence == bytes(
             "\u{1B}[?2026l\u{1B}[0m\u{1B}[?1004l\u{1B}[?2004l"
                 + "\u{1B}[?1006l\u{1B}[?1002l\u{1B}[?1000l\u{1B}[?25h\u{1B}[?1049l"
@@ -61,7 +61,8 @@ struct LiveTerminalDriverTests {
 
         // Restoring again changes nothing and writes nothing; a closed driver refuses work.
         #expect(driver.restore())
-        #expect(try pty.readPrimary(timeoutMs: 50).isEmpty)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(try pty.readPrimaryNonBlocking().isEmpty)
         #expect(driver.isClosed)
         #expect(throws: TerminalError.self) { try driver.enter() }
         await #expect(throws: TerminalError.self) { try await driver.writeFrame(frame) }

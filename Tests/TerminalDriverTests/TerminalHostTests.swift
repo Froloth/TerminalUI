@@ -75,12 +75,12 @@ struct TerminalHostTests {
         }
 
         /// The terminal is back in its saved mode, the exit sequence was written, and the session shut down once.
-        func expectTornDown(sourceLocation: SourceLocation = #_sourceLocation) throws {
+        func expectTornDown(sourceLocation: SourceLocation = #_sourceLocation) async throws {
             #expect(probe.record.shutdowns == 1, sourceLocation: sourceLocation)
             #expect(!driver.isRawMode, sourceLocation: sourceLocation)
             #expect(try TerminalModeSnapshot(pty.ttyFD) == before, sourceLocation: sourceLocation)
             let exit = TerminalDriverOptions.default.exitSequence
-            let tail = try pty.readPrimary(until: exit)
+            let tail = try await pty.readPrimary(until: exit)
             #expect(tail.suffix(exit.count).elementsEqual(exit), sourceLocation: sourceLocation)
         }
     }
@@ -91,7 +91,7 @@ struct TerminalHostTests {
         #expect(await rig.probe.waitFor(\.started))
         #expect(rig.driver.isRawMode)
         #expect(rig.probe.record.size == TerminalSize(width: 100, height: 30))
-        let output = try rig.pty.readPrimary(until: SessionProbe.frame)
+        let output = try await rig.pty.readPrimary(until: SessionProbe.frame)
         #expect(output == TerminalDriverOptions.default.enterSequence + SessionProbe.frame)
 
         try rig.pty.setWindowSize(cols: 120, rows: 40)
@@ -105,7 +105,7 @@ struct TerminalHostTests {
         #expect(rig.probe.record.events == [
             .resize(TerminalSize(width: 120, height: 40)), .paste("hello\nworldx"), key(.character("q"))
         ])
-        try rig.expectTornDown()
+        try await rig.expectTornDown()
     }
 
     @Test func ctrlCIsForwardedWhenStopOnCtrlCIsOff() async throws {
@@ -116,7 +116,7 @@ struct TerminalHostTests {
         #expect(await rig.probe.waitFor { $0.events == [key(.character("c"), .control)] })
         host.cancel()
         await #expect(throws: CancellationError.self) { try await host.value }
-        try rig.expectTornDown()
+        try await rig.expectTornDown()
     }
 
     @Test func cancellationShutsDownAndRestores() async throws {
@@ -126,7 +126,7 @@ struct TerminalHostTests {
         #expect(rig.driver.isRawMode)
         host.cancel()
         await #expect(throws: CancellationError.self) { try await host.value }
-        try rig.expectTornDown()
+        try await rig.expectTornDown()
         #expect(rig.driver.restore())
     }
 
