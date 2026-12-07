@@ -97,6 +97,11 @@ public final class LiveTerminalDriver: TerminalOutputSink, Sendable {
         state.withLock { $0.wroteEnterSequence = true }
     }
 
+    /// Signals the input reader loop to finish cleanly without closing the terminal descriptor.
+    public func stopInput() {
+        Descriptor.signal(stopPipe.writeEnd)
+    }
+
     /// Writes `options.exitSequence` if `enter()` wrote the enter sequence, puts back the saved
     /// `termios`, and stops the reader. Only the first call does anything; later calls return true.
     /// Returns false when the terminal refused the saved mode.

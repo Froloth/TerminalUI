@@ -12,6 +12,20 @@ struct KeyPressView<Content: View>: View, PrimitiveView {
     }
 }
 
+struct MouseEventView<Content: View>: View, PrimitiveView {
+    typealias Body = Never
+
+    let content: Content
+    let handler: MouseEventHandler
+
+    func resolve(_ node: ViewNode, in _: ViewGraph) -> [ChildSpec] {
+        var interaction = NodeInteraction()
+        interaction.mouseHandler = handler
+        node.interaction = interaction
+        return [ChildSpec(view: content)]
+    }
+}
+
 private struct TagSetting: TraitSetting {
     let tag: AnyID
 
@@ -54,6 +68,11 @@ extension View {
                 outer?()
             }
         }
+    }
+
+    /// Handles pointer and wheel events whose coordinates fall inside this view's visible bounds.
+    public func onMouseEvent(_ action: @escaping MouseEventHandler) -> some View {
+        MouseEventView(content: self, handler: action)
     }
 
     /// Marks this view as one option of a `Picker`.

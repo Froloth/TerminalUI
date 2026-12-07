@@ -6,6 +6,19 @@ public protocol EnvironmentKey {
     static var defaultValue: Value { get }
 }
 
+/// Triggers programmatic termination of the active `TerminalHost` session.
+public struct ExitTerminalAction: Sendable {
+    private let handler: @Sendable () -> Void
+
+    public init(_ handler: @escaping @Sendable () -> Void = {}) {
+        self.handler = handler
+    }
+
+    public func callAsFunction() {
+        handler()
+    }
+}
+
 /// Framework-defined environment values, stored inline so styling modifiers copy no dictionary.
 struct BuiltinEnvironment: Sendable {
     var isEnabled = true
@@ -22,6 +35,7 @@ struct BuiltinEnvironment: Sendable {
     var scrollRegistry: ScrollRegistry?
     var defaultScrollAnchor: UnitPoint?
     var clock: any Clock<Duration> = ContinuousClock()
+    var exitTerminal = ExitTerminalAction()
 }
 
 /// The values a view inherits from its ancestors.
@@ -98,6 +112,12 @@ extension EnvironmentValues {
     public var terminalClock: any Clock<Duration> {
         get { builtins.clock }
         set { builtins.clock = newValue }
+    }
+
+    /// Ends the active terminal host session cleanly and restores the terminal mode.
+    public var exitTerminal: ExitTerminalAction {
+        get { builtins.exitTerminal }
+        set { builtins.exitTerminal = newValue }
     }
 }
 

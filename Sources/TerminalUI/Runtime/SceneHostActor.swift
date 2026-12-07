@@ -183,8 +183,16 @@ public actor SceneHostActor: TerminalRuntimeSession {
             setFocus(outcome.focus, leaving: previous)
             knownRequests = snapshot.liveRequests
         }
+        var deferredTasks: [TaskStart] = []
         for effect in outcome.effects {
-            perform(effect)
+            if case .startTask(let start) = effect {
+                deferredTasks.append(start)
+            } else {
+                perform(effect)
+            }
+        }
+        for start in deferredTasks {
+            startTask(start)
         }
     }
 

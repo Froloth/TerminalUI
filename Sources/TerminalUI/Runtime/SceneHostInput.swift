@@ -86,9 +86,14 @@ extension SceneHostActor {
         GraphContext.perform(as: target.owner) { handler(text) }
     }
 
-    /// A left click focuses and activates the control under the pointer. The wheel scrolls the innermost
-    /// scroll view under the pointer.
+    /// Sends hit mouse events to innermost `.onMouseEvent` handlers first; unhandled clicks focus and
+    /// activate controls and unhandled wheels scroll the innermost scroll view under the pointer.
     private func route(_ mouse: MouseEvent) {
+        for entry in snapshot.mouseHandlers.reversed() where entry.visible.contains(mouse.location) {
+            if GraphContext.perform(as: entry.owner, { entry.handler(mouse, entry.frame) }) {
+                return
+            }
+        }
         switch mouse.button {
         case .wheelUp:
             snapshot.scrollTarget(at: mouse.location)?.controller.send(.lines(-Self.wheelLines))

@@ -1,4 +1,6 @@
 typealias KeyHandler = @Sendable (KeyPress) -> KeyPress.Result
+/// Receives a mouse event and the receiving view's placed frame in terminal cells. Return `true` if handled.
+public typealias MouseEventHandler = @Sendable (MouseEvent, TerminalRect) -> Bool
 
 /// What activating a control does.
 enum NodeAction: Sendable {
@@ -32,6 +34,7 @@ struct FocusLink: Sendable {
 struct NodeInteraction {
     var isFocusable = false
     var keyHandler: KeyHandler?
+    var mouseHandler: MouseEventHandler?
     var pasteHandler: (@Sendable (String) -> Void)?
     var activation: NodeAction?
     var shortcut: KeyboardShortcut?
@@ -80,10 +83,19 @@ struct ScrollTarget: Sendable {
     var controller: ScrollController
 }
 
+struct MouseHandlerEntry: Sendable {
+    var node: NodeID
+    var owner: NodeID?
+    var frame: TerminalRect
+    var visible: TerminalRect
+    var handler: MouseEventHandler
+}
+
 /// Everything the scene host needs to route input, captured from one painted frame.
 struct InteractionSnapshot: Sendable {
     var focusTargets: [FocusTarget] = []
     var keyHandlers: [KeyHandlerEntry] = []
+    var mouseHandlers: [MouseHandlerEntry] = []
     var shortcuts: [ShortcutEntry] = []
     var scrollTargets: [ScrollTarget] = []
 }
@@ -110,6 +122,12 @@ struct InteractionCollector {
             snapshot.keyHandlers.append(KeyHandlerEntry(node: node.id, owner: node.ownerID, handler: handler))
             keyStack.append(snapshot.keyHandlers.count - 1)
             scope.poppedKeyHandler = true
+        }
+        if let mouseHandler = interaction.mouseHandler {
+            let entry = MouseHandlerEntry(
+                node: node.id, owner: node.ownerID, frame: frame, visible: visible, handler: mouseHandler
+            )
+            snapshot.mouseHandlers.append(entry)
         }
         if let controller = interaction.scroll {
             let target = ScrollTarget(node: node.id, frame: frame, visible: visible, controller: controller)

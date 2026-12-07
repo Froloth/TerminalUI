@@ -50,4 +50,48 @@ public enum TerminalHost {
         let driver = try LiveTerminalDriver(inputFD: STDIN_FILENO, outputFD: STDOUT_FILENO, options: options)
         try await run(sessionFactory: sessionFactory, driver: driver, stopOnCtrlC: stopOnCtrlC)
     }
+
+    /// Runs a declarative `View` on `driver`, wiring `@Environment(\.exitTerminal)` to end input cleanly.
+    public static func run<Content: View>(
+        rootView: Content,
+        driver: LiveTerminalDriver,
+        clock: any Clock<Duration> = ContinuousClock(),
+        stopOnCtrlC: Bool = true
+    ) async throws {
+        let hosted = rootView.environment(\.exitTerminal, ExitTerminalAction {
+            driver.stopInput()
+        })
+        try await run(
+            sessionFactory: { size, sink in
+                TerminalSession.make(rootView: hosted, initialSize: size, output: sink, clock: clock)
+            },
+            driver: driver,
+            stopOnCtrlC: stopOnCtrlC
+        )
+    }
+
+    /// Runs a declarative `View` on standard input and standard output.
+    public static func run<Content: View>(
+        rootView: Content,
+        options: TerminalDriverOptions = .default,
+        stopOnCtrlC: Bool = true
+    ) async throws {
+        let driver = try LiveTerminalDriver(inputFD: STDIN_FILENO, outputFD: STDOUT_FILENO, options: options)
+        try await run(rootView: rootView, driver: driver, stopOnCtrlC: stopOnCtrlC)
+    }
+}
+
+extension App {
+    /// Runs the application's body scene on the standard terminal using `TerminalHost`.
+    public static func main() async throws {
+        let app = Self()
+        let driver = try LiveTerminalDriver(inputFD: STDIN_FILENO, outputFD: STDOUT_FILENO, options: .default)
+        try await TerminalHost.run(
+            sessionFactory: { size, sink in
+                TerminalSession.make(app: app, initialSize: size, output: sink)
+            },
+            driver: driver,
+            stopOnCtrlC: true
+        )
+    }
 }
