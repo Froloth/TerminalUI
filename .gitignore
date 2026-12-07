@@ -1,0 +1,13 @@
+.DS_Store
+.build/
+.swiftpm/
+*.xcodeproj
+xcuserdata/
+DerivedData/
+Build/
+*.xcresult
+.env
+.env.*
+*.log
+_context/
+.dual-brain/

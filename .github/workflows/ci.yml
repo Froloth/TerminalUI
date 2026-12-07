@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux (Swift 6.2)
+    runs-on: ubuntu-24.04
+    container:
+      image: swift:6.2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run test suite
+        run: swift test
+
+  macos:
+    name: macOS (SwiftPM)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run test suite
+        run: swift test
