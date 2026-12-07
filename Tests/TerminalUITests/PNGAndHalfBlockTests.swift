@@ -60,7 +60,7 @@ private enum Fixture {
     }
 
     static func png(_ chunks: [UInt8]...) -> [UInt8] {
-        PNGDecoder.signature + chunks.joined() + chunk("IEND", [])
+        PNGDecoder.signature + Array(chunks.joined()) + chunk("IEND", [])
     }
 
     /// Scanlines of `rows`, each filtered with `filter`.
