@@ -28,21 +28,30 @@ public enum ANSIDiffEncoder {
         return encode(previous: previous, next: next, kitty: &kitty)
     }
 
-    /// - Parameter previous: The buffer the terminal shows now. `nil`, or a buffer of another size, clears
-    ///   the screen first.
-    static func encode(previous: CellBuffer?, next: CellBuffer, kitty: inout KittyPlaneEncoder) -> ANSIFrame {
+    /// - Parameters:
+    ///   - previous: The buffer the terminal shows now. `nil`, or a buffer of another size, clears the screen
+    ///     first.
+    ///   - clearsPlacements: The terminal may show image placements that `previous` does not list. They are
+    ///     deleted when the screen is cleared.
+    static func encode(
+        previous: CellBuffer?, next: CellBuffer, kitty: inout KittyPlaneEncoder, clearsPlacements: Bool = false
+    ) -> ANSIFrame {
         var writer = Writer()
         var base = previous ?? CellBuffer(size: next.size)
         var shown = previous?.kittyPlacements ?? []
         if previous?.size != next.size {
             writer.output += clearScreen
-            if !shown.isEmpty { writer.output += KittyPlaneEncoder.deleteAllPlacements }
+            if !shown.isEmpty || clearsPlacements { writer.output += KittyPlaneEncoder.deleteAllPlacements }
             base = CellBuffer(size: next.size)
             shown = []
         }
         var dirty = 0
         for row in 0..<next.size.height {
-            dirty += writer.writeRow(row, from: base, to: next)
+            let isolates = BiDiIsolation.rowContainsStrongRTL(next, row: row)
+                || BiDiIsolation.rowContainsStrongRTL(base, row: row)
+            dirty += isolates
+                ? writer.writeIsolatedRow(row, from: base, to: next)
+                : writer.writeRow(row, from: base, to: next)
         }
         writer.setStyle(CellStyle())
         writer.output += kitty.encode(previous: shown, next: next.kittyPlacements)
@@ -111,6 +120,40 @@ public enum ANSIDiffEncoder {
                 cursor = column < width ? TerminalPoint(x: column, y: row) : nil
             }
             return dirty
+        }
+
+        /// Writes a row that holds RTL text, now or in `base`, and returns how many cells differ.
+        ///
+        /// A terminal may reorder the whole line, so when any cell changed every segment of the row is written
+        /// again from an explicit cursor position. A text segment that holds RTL text, or follows one, is
+        /// wrapped in an isolate.
+        mutating func writeIsolatedRow(_ row: Int, from base: CellBuffer, to next: CellBuffer) -> Int {
+            let dirty = (0..<next.size.width).count { Self.shown(next, $0, row) != Self.shown(base, $0, row) }
+            guard dirty > 0 else { return 0 }
+            var followsRTL = false
+            for segment in BiDiIsolation.segments(ofRow: row, in: next) {
+                let isRTL = !segment.isBorder
+                    && BiDiIsolation.containsStrongRTL(next, row: row, columns: segment.columns)
+                writeSegment(segment.columns, row: row, of: next, isolated: isRTL || (followsRTL && !segment.isBorder))
+                followsRTL = followsRTL || isRTL
+            }
+            return dirty
+        }
+
+        /// Writes every cell of a segment. The cursor is left unknown, so the next write anchors itself.
+        private mutating func writeSegment(_ columns: Range<Int>, row: Int, of next: CellBuffer, isolated: Bool) {
+            cursor = nil
+            move(to: TerminalPoint(x: columns.lowerBound, y: row))
+            if isolated { output += BiDiIsolation.isolateStart }
+            for column in columns {
+                let cell = Self.shown(next, column, row)
+                // A continuation cell was written with its lead.
+                guard cell.width > 0 else { continue }
+                setStyle(CellStyle(foreground: cell.foreground, background: cell.background, modifiers: cell.modifiers))
+                output.append(cell.grapheme)
+            }
+            if isolated { output += BiDiIsolation.isolateEnd }
+            cursor = nil
         }
 
         /// The cell a terminal shows at a position. A continuation cell whose lead was overwritten shows as

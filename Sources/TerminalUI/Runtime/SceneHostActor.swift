@@ -1,3 +1,5 @@
+import Synchronization
+
 /// Runs one scene: owns its state store, routes input, keeps focus, and runs lifecycle tasks and actions.
 ///
 /// The host never polls. A state write signals a wake-up stream, the pump task turns the signal into one
@@ -16,6 +18,8 @@ public actor SceneHostActor: TerminalRuntimeSession {
 
     let store: GraphStore
     let pipeline: RenderPipelineActor
+    /// Set by `invalidate()` and by `@Environment(\.redrawTerminal)`; the next flush repaints everything.
+    let redrawRequest: RedrawRequest
     private let wakeups: AsyncStream<Void>
     private let wakeSignal: AsyncStream<Void>.Continuation
     private var pump: Task<Void, Never>?
@@ -45,8 +49,16 @@ public actor SceneHostActor: TerminalRuntimeSession {
     init(rootView: any View, size: TerminalSize, output: any TerminalOutputSink, clock: any Clock<Duration>) {
         let (stream, signal) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let graphStore = GraphStore { signal.yield() }
+        let request = RedrawRequest()
+        let redraw = RedrawTerminalAction {
+            request.request()
+            signal.yield()
+        }
         self.store = graphStore
-        self.pipeline = RenderPipelineActor(rootView: rootView, store: graphStore, output: output, clock: clock)
+        self.redrawRequest = request
+        self.pipeline = RenderPipelineActor(
+            rootView: rootView, store: graphStore, output: output, clock: clock, redraw: redraw
+        )
         self.wakeups = stream
         self.wakeSignal = signal
         self.size = size
@@ -85,7 +97,7 @@ public actor SceneHostActor: TerminalRuntimeSession {
         repeat {
             await flush()
             await pipeline.waitForOutput()
-        } while isRunning && (needsRender || isFlushing || store.hasPending)
+        } while isRunning && (needsRender || isFlushing || store.hasPending || redrawRequest.isPending)
     }
 
     /// Unmounts the scene: disappear actions run, every task is cancelled, and pending output is written.
@@ -121,7 +133,7 @@ public actor SceneHostActor: TerminalRuntimeSession {
             await waitUntilIdle()
             let work = Array(actionTasks.values) + cancelledTokens.compactMap { lifecycleTasks[$0] }
             if work.isEmpty {
-                if !isRunning || !(needsRender || store.hasPending) { return }
+                if !isRunning || !(needsRender || store.hasPending || redrawRequest.isPending) { return }
                 continue
             }
             for task in work {
@@ -158,14 +170,16 @@ public actor SceneHostActor: TerminalRuntimeSession {
                 await withCheckedContinuation { flushWaiters.append($0) }
                 continue
             }
-            guard needsRender || store.hasPending else { return }
+            guard needsRender || store.hasPending || redrawRequest.isPending else { return }
             isFlushing = true
-            var rounds = 0
-            repeat {
-                needsRender = false
-                apply(await pipeline.render(size: size, focused: focus, knownRequests: knownRequests))
-                rounds += 1
-            } while isRunning && rounds < Self.maxFlushRounds && (needsRender || store.hasPending)
+            // Taken before rendering: a repaint requested while this flush renders gets a flush of its own.
+            let repaints = redrawRequest.take()
+            if needsRender || store.hasPending {
+                await renderUntilSettled()
+            }
+            if repaints {
+                await pipeline.invalidate()
+            }
             await pipeline.present()
             isFlushing = false
             let waiters = flushWaiters
@@ -174,6 +188,16 @@ public actor SceneHostActor: TerminalRuntimeSession {
                 waiter.resume()
             }
         }
+    }
+
+    /// Runs generations until state settles or the round limit is reached.
+    private func renderUntilSettled() async {
+        var rounds = 0
+        repeat {
+            needsRender = false
+            apply(await pipeline.render(size: size, focused: focus, knownRequests: knownRequests))
+            rounds += 1
+        } while isRunning && rounds < Self.maxFlushRounds && (needsRender || store.hasPending)
     }
 
     private func apply(_ outcome: RenderOutcome) {
@@ -270,5 +294,31 @@ public actor SceneHostActor: TerminalRuntimeSession {
         if let node {
             busyControls.remove(node)
         }
+    }
+}
+
+extension SceneHostActor {
+    /// Repaints the whole terminal from the current frame and returns when the repaint was written.
+    public func invalidate() async {
+        guard isRunning else { return }
+        redrawRequest.request()
+        await flush()
+        await pipeline.waitForOutput()
+    }
+}
+
+/// A full repaint that was asked for and not yet handed to the render pipeline.
+final class RedrawRequest: Sendable {
+    private let pending = Atomic<Bool>(false)
+
+    var isPending: Bool { pending.load(ordering: .acquiring) }
+
+    func request() {
+        pending.store(true, ordering: .releasing)
+    }
+
+    /// Returns whether a repaint was pending, and clears the request.
+    func take() -> Bool {
+        pending.exchange(false, ordering: .acquiringAndReleasing)
     }
 }

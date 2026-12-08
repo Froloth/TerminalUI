@@ -66,14 +66,23 @@ actor RenderPipelineActor {
     /// What the terminal shows.
     private var committed: CellBuffer?
     private var kitty = KittyPlaneEncoder()
+    /// Set by `invalidate()` when the terminal may still show image placements the writer no longer knows.
+    private var clearsPlacements = false
     private var isWriting = false
     private var outputWaiters: [CheckedContinuation<Void, Never>] = []
     private(set) var profile = FrameProfile()
     private(set) var statistics = PipelineStatistics()
 
-    init(rootView: any View, store: GraphStore, output: any TerminalOutputSink, clock: any Clock<Duration>) {
+    init(
+        rootView: any View,
+        store: GraphStore,
+        output: any TerminalOutputSink,
+        clock: any Clock<Duration>,
+        redraw: RedrawTerminalAction = RedrawTerminalAction()
+    ) {
         var values = EnvironmentValues()
         values.terminalClock = clock
+        values.redrawTerminal = redraw
         self.graph = ViewGraph(store: store)
         self.store = store
         self.rootView = rootView
@@ -217,6 +226,19 @@ actor RenderPipelineActor {
         Task { await self.drainOutput() }
     }
 
+    /// Forgets what the terminal shows, so the next frame written clears the screen, deletes every image
+    /// placement, and writes every cell and placement again. The painted frame is staged again when no newer
+    /// one is waiting, so `present()` repaints even when nothing changed.
+    func invalidate() {
+        if committed?.kittyPlacements.isEmpty == false {
+            clearsPlacements = true
+        }
+        committed = nil
+        kitty = KittyPlaneEncoder()
+        guard staged == nil, latest == nil, let painted else { return }
+        staged = Frame(buffer: painted, generation: generation)
+    }
+
     /// Returns when every presented frame was written or dropped.
     func waitForOutput() async {
         guard isWriting else { return }
@@ -226,7 +248,10 @@ actor RenderPipelineActor {
     private func drainOutput() async {
         while let frame = latest {
             latest = nil
-            let encoded = ANSIDiffEncoder.encode(previous: committed, next: frame.buffer, kitty: &kitty)
+            let encoded = ANSIDiffEncoder.encode(
+                previous: committed, next: frame.buffer, kitty: &kitty, clearsPlacements: clearsPlacements
+            )
+            clearsPlacements = false
             committed = frame.buffer
             if profile.generation == frame.generation {
                 profile.dirtyCells = encoded.dirtyCells

@@ -21,6 +21,8 @@ struct ScreenModel {
     /// Cells or graphics written outside a synchronized update.
     private(set) var unsynchronizedWrites = 0
     private(set) var clears = 0
+    /// Directional isolate controls received, in order.
+    private(set) var isolates: [Unicode.Scalar] = []
 
     init(size: TerminalSize) {
         self.size = size
@@ -78,6 +80,11 @@ struct ScreenModel {
 
     private mutating func write(_ text: String) {
         for character in text {
+            // Directional isolates (U+2066...U+2069) advance the cursor by zero columns, as in Terminal.app.
+            if let scalar = character.unicodeScalars.first, (0x2066...0x2069).contains(scalar.value) {
+                isolates.append(scalar)
+                continue
+            }
             let width = GraphemeWidth.width(of: character)
             guard width > 0, cursor.y < size.height, cursor.x + width <= size.width else { continue }
             if !isSynchronized { unsynchronizedWrites += 1 }

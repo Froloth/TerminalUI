@@ -47,6 +47,8 @@ private struct SlowShutdownSession: TerminalRuntimeSession {
         }
         probe.recordShutdown()
     }
+
+    func invalidate() {}
 }
 
 private final class GraphicsRecorder: Sendable {

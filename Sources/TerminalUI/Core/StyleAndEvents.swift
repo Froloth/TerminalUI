@@ -174,4 +174,8 @@ public protocol TerminalRuntimeSession: Sendable {
     func send(_ events: [TerminalEvent]) async
     func waitUntilIdle() async
     func shutdown() async
+    /// Repaints the whole terminal from the current frame, even when its size and state are unchanged: the
+    /// screen is cleared, image placements are deleted and placed again, and every cell is written. Returns
+    /// when the repaint was written. Before `start()` and after `shutdown()` it does nothing.
+    func invalidate() async
 }

@@ -50,6 +50,8 @@ private struct ProbeSession: TerminalRuntimeSession {
     func shutdown() {
         probe.update { $0.shutdowns += 1 }
     }
+
+    func invalidate() {}
 }
 
 @Suite("TerminalHost on a real pty", .timeLimit(.minutes(1)))

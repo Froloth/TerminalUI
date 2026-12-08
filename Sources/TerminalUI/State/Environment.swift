@@ -19,6 +19,24 @@ public struct ExitTerminalAction: Sendable {
     }
 }
 
+/// Asks the running session to repaint the whole terminal: the screen is cleared and every cell and image
+/// placement of the current frame is written again, even when nothing changed.
+///
+/// Use it after something outside the session wrote to the terminal, such as a child process or a
+/// terminal that lost its contents. The repaint happens asynchronously; outside a running session the
+/// action does nothing.
+public struct RedrawTerminalAction: Sendable {
+    private let handler: @Sendable () -> Void
+
+    public init(_ handler: @escaping @Sendable () -> Void = {}) {
+        self.handler = handler
+    }
+
+    public func callAsFunction() {
+        handler()
+    }
+}
+
 /// Framework-defined environment values, stored inline so styling modifiers copy no dictionary.
 struct BuiltinEnvironment: Sendable {
     var isEnabled = true
@@ -36,6 +54,7 @@ struct BuiltinEnvironment: Sendable {
     var defaultScrollAnchor: UnitPoint?
     var clock: any Clock<Duration> = ContinuousClock()
     var exitTerminal = ExitTerminalAction()
+    var redrawTerminal = RedrawTerminalAction()
     var terminalGraphics = TerminalGraphicsProtocol.kitty
 }
 
@@ -119,6 +138,12 @@ extension EnvironmentValues {
     public var exitTerminal: ExitTerminalAction {
         get { builtins.exitTerminal }
         set { builtins.exitTerminal = newValue }
+    }
+
+    /// Repaints the whole terminal. Every session sets it; see `TerminalRuntimeSession.invalidate()`.
+    public var redrawTerminal: RedrawTerminalAction {
+        get { builtins.redrawTerminal }
+        set { builtins.redrawTerminal = newValue }
     }
 
     /// The image protocol the host terminal supports. `TerminalHost` sets it; the default is `.kitty`.
