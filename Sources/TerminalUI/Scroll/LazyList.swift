@@ -15,6 +15,8 @@ final class LazyListState {
     /// Whether the list follows its end. `nil` until the first placement.
     var isPinned: Bool?
     var viewportHeight = 0
+    /// Reports `anchorIndex`, the index of the first visible row, as the scroll offset.
+    var report = ScrollOffsetReport()
 
     init(controller: ScrollController, source: any RowSource) {
         self.controller = controller
@@ -81,6 +83,7 @@ enum LazyListSupport {
         let controller = graph.scrollController(for: node, existing: existing?.controller)
         let state = existing ?? LazyListState(controller: controller, source: source)
         node.storage = state
+        state.report.action = node.claimScrollOffsetAction()
         let keys = source.rowKeys()
         let diff = ListDiff(old: state.keys, new: keys)
         if !diff.isIdentity {
@@ -165,6 +168,7 @@ struct LazyListPlacer {
         guard !isEmpty, size.height > 0 else {
             state.visible = []
             state.isPinned = followsEnd
+            state.report.settle(0, node: node, graph: graph)
             trim(first: 0, last: -1)
             return
         }
@@ -173,6 +177,7 @@ struct LazyListPlacer {
         let bottom = placeRows(from: position)
         state.anchorIndex = position.index
         state.anchorRow = position.row
+        state.report.settle(position.index, node: node, graph: graph)
         let last = state.visible.last?.index ?? position.index
         state.isPinned = followsEnd && last == count - 1 && bottom <= size.height
         trim(first: position.index, last: last)

@@ -4,6 +4,7 @@ final class ScrollState {
     var offset = TerminalPoint.zero
     /// Whether the view follows the end of its content. `nil` until the first placement.
     var isPinned: Bool?
+    var report = ScrollOffsetReport()
 
     init(controller: ScrollController) {
         self.controller = controller
@@ -51,6 +52,7 @@ public struct ScrollView<Content: View>: View, PrimitiveView {
             _ = graph.scrollController(for: node, existing: state.controller)
         }
         node.storage = state
+        state.report.action = node.claimScrollOffsetAction()
         let builtins = node.environment.builtins
         node.element = ScrollElement(axes: axes, followsEnd: builtins.defaultScrollAnchor?.y == 1, state: state)
         let direction: Axis = axes == .horizontal ? .horizontal : .vertical
@@ -102,6 +104,7 @@ struct ScrollElement: NodeElement {
         offset = TerminalPoint(x: min(max(0, offset.x), limit.x), y: min(max(0, offset.y), limit.y))
         state.offset = offset
         state.isPinned = followsEnd && offset.y >= limit.y
+        state.report.settle(offset.y, node: node, graph: graph)
         group.place(at: TerminalPoint(x: -offset.x, y: -offset.y), proposal: proposal)
     }
 

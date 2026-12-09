@@ -52,6 +52,7 @@ struct BuiltinEnvironment: Sendable {
     var shortcut: KeyboardShortcut?
     var scrollRegistry: ScrollRegistry?
     var defaultScrollAnchor: UnitPoint?
+    var scrollOffsetAction: (@Sendable (Int) -> Void)?
     var clock: any Clock<Duration> = ContinuousClock()
     var exitTerminal = ExitTerminalAction()
     var redrawTerminal = RedrawTerminalAction()
